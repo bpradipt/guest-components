@@ -136,6 +136,28 @@ pub struct ImageConfig {
     #[serde(default)]
     pub anonymous_fallback_on_unauthorized: bool,
 
+    /// Allow serving images from a locally embedded image cache.
+    ///
+    /// When enabled, `image-rs` first looks up the image reference in the
+    /// `reference_db` of the local meta store. If the reference (and its
+    /// layers) are already present, the bundle is created directly from the
+    /// local store without contacting the registry. This enables a kata VM
+    /// image to embed pre-pulled container layers at build time and serve them
+    /// at runtime with zero registry contact.
+    ///
+    /// Notes:
+    /// - Cached images are checked against the image security policy, but only
+    ///   the manifest digest recorded in the meta store is verified; the layer
+    ///   contents are not re-hashed. Only enable this when the meta store and
+    ///   layers come from an integrity-protected, measured medium.
+    /// - Once a tag is recorded, it is served from the cache for the lifetime
+    ///   of the work directory and is not re-resolved against the registry.
+    /// - Images with encrypted layers are never recorded in the cache.
+    ///
+    /// This value defaults to `false`.
+    #[serde(default)]
+    pub enable_embedded_image_cache: bool,
+
     /// Registry configuration supports defining registry blocking, mirroring,
     /// and remapping rules. This field points to a registry configuration file,
     /// which can either be stored locally in the rootfs or retrieved from the KBS.
@@ -198,6 +220,7 @@ impl Default for ImageConfig {
             sigstore_config: None,
             authenticated_registry_credentials_uri: None,
             anonymous_fallback_on_unauthorized: false,
+            enable_embedded_image_cache: false,
             registry_configuration_uri: None,
             registry_config: None,
             image_pull_proxy: None,
@@ -270,6 +293,7 @@ impl ImageConfig {
             sigstore_config: None,
             authenticated_registry_credentials_uri: None,
             anonymous_fallback_on_unauthorized: false,
+            enable_embedded_image_cache: false,
             registry_configuration_uri: None,
             registry_config: None,
             image_pull_proxy: None,
@@ -427,6 +451,7 @@ mod tests {
             DEFAULT_MAX_CONCURRENT_DOWNLOAD
         );
         assert!(!config.anonymous_fallback_on_unauthorized);
+        assert!(!config.enable_embedded_image_cache);
 
         let env_work_dir = "/tmp";
         let config = ImageConfig::new(PathBuf::from(env_work_dir));
@@ -442,6 +467,7 @@ mod tests {
             "image_security_policy_uri": "file:///etc/image-policy.json",
             "authenticated_registry_credentials_uri": "file:///etc/image-auth.json",
             "anonymous_fallback_on_unauthorized": true,
+            "enable_embedded_image_cache": true,
 	        "max_concurrent_layer_downloads_per_image": 1
         }"#;
 
@@ -468,6 +494,7 @@ mod tests {
             Some("file:///etc/image-auth.json".to_string())
         );
         assert!(config.anonymous_fallback_on_unauthorized);
+        assert!(config.enable_embedded_image_cache);
 
         let invalid_config_file = tempdir.path().join("does-not-exist");
         assert!(!invalid_config_file.exists());
